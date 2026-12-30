@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClarityDesk — Personal Study Mentor</title>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      max-width: 540px; margin: 0 auto;
+      background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 45%, #f1f5f9 100%);
+      color: #0f172a; padding-bottom: 82px; min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      color: white; padding: 14px 16px; display: flex; justify-content: space-between;
+      align-items: center; position: sticky; top: 0; z-index: 20;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+    }
+    .badge {
+      background: linear-gradient(135deg, #10b981, #34d399);
+      color: #022c22; font-weight: 800; font-size: 11px; padding: 5px 11px;
+      border-radius: 20px; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+    }
+    .badge.expired { background: #fecaca; color: #7f1d1d; box-shadow: none; }
+    .container { padding: 16px; }
+
+    /* HERO BANNER & QUOTES ON FRONT PAGE */
+    .hero {
+      background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%);
+      color: white; border-radius: 20px; padding: 22px 18px; margin-bottom: 14px;
+      position: relative; overflow: hidden;
+      box-shadow: 0 10px 25px rgba(79, 70, 229, 0.28);
+    }
+    .hero::after {
+      content: "✨"; position: absolute; right: 16px; top: 14px; font-size: 36px; opacity: 0.25;
+    }
+    .hero-tag {
+      display: inline-block; background: rgba(255,255,255,0.18); backdrop-filter: blur(6px);
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; margin-bottom: 8px;
+    }
+    .hero h1 { font-size: 22px; margin: 0 0 6px; line-height: 1.25; font-weight: 800; }
+    .hero p { font-size: 13px; margin: 0; opacity: 0.92; line-height: 1.45; }
+
+    .quote-card {
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      border-left: 5px solid #f59e0b; border-radius: 14px; padding: 13px 15px;
+      margin-bottom: 14px; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.12);
+    }
+    .quote-text { font-size: 13px; font-weight: 700; color: #78350f; font-style: italic; line-height: 1.45; }
+    .quote-author { font-size: 11px; font-weight: 700; color: #b45309; margin-top: 4px; }
+
+    .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .feat-item {
+      background: white; border-radius: 14px; padding: 12px;
+      border: 1px solid #e2e8f0; box-shadow: 0 2px 6px rgba(15,23,42,0.04);
+    }
+    .feat-item strong { display: block; font-size: 13px; color: #1e1b4b; margin-top: 4px; }
+    .feat-item span { font-size: 11px; color: #64748b; }
+
+    .card {
+      background: white; border-radius: 16px; padding: 16px; margin-bottom: 14px;
+      border: 1px solid #e2e8f0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    .slot-banner {
+      background: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%);
+      color: white; border-radius: 16px; padding: 16px; margin-bottom: 14px;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.25);
+    }
+    input, textarea, select {
+      width: 100%; padding: 11px 13px; border: 1.5px solid #cbd5e1; border-radius: 10px;
+      font-size: 14px; font-family: inherit; margin-bottom: 10px; background: #f8fafc;
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: #4f46e5; background: white; }
+
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 11px; font-weight: 700;
+      font-size: 14px; cursor: pointer; font-family: inherit;
+      background: linear-gradient(135deg, #2563eb, #4f46e5); color: white;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25); transition: transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn.green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); }
+    .btn.purple { background: linear-gradient(135deg, #7c3aed, #9333ea); }
+    .btn.dark { background: #1e293b; box-shadow: none; }
+    .btn.red { background: #dc2626; box-shadow: none; }
+    .btn.sm { width: auto; padding: 7px 12px; font-size: 12px; }
+
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .pill {
+      padding: 6px 12px; border-radius: 20px; border: 1px solid #cbd5e1; font-size: 12px;
+      cursor: pointer; background: #f8fafc; font-weight: 700; color: #334155;
+    }
+    .pill.active { background: linear-gradient(135deg, #1e1b4b, #4f46e5); color: white; border-color: transparent; }
+
+    .msg { padding: 10px 13px; border-radius: 14px; margin-bottom: 8px; max-width: 85%; font-size: 14px; line-height: 1.45; }
+    .msg.student { background: #dbeafe; margin-left: auto; border-bottom-right-radius: 2px; color: #1e3a8a; }
+    .msg.mentor { background: #dcfce7; margin-right: auto; border-bottom-left-radius: 2px; color: #064e3b; }
+    .msg-meta { font-size: 10px; color: #475569; margin-top: 4px; }
+
+    .chat-row {
+      display: flex; justify-content: space-between; align-items: center; padding: 12px;
+      border: 1px solid #e2e8f0; cursor: pointer; background: white; border-radius: 12px; margin-bottom: 8px;
+    }
+    .avatar {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: white; display: flex; align-items: center; justify-content: center;
+      font-weight: 800; margin-right: 12px; flex-shrink: 0;
+    }
+
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; max-width: 540px; margin: 0 auto;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(8px);
+      border-top: 1px solid #cbd5e1; display: flex; z-index: 20;
+    }
+    nav button { flex: 1; padding: 10px 2px; border: none; background: none; font-size: 11px; font-weight: 700; color: #64748b; cursor: pointer; }
+    nav button.active { color: #4f46e5; border-top: 3px solid #4f46e5; }
+    .hidden { display: none !important; }
+    iframe.video-frame { width: 100%; height: 340px; border: none; border-radius: 12px; margin-top: 10px; background: #000; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <strong>🎓 ClarityDesk</strong>
+    <div style="font-size:11px; color:#a5b4fc;">Class 6–12 • Sci, Phys, Chem, Bio, Maths, Eng</div>
+  </div>
+  <span id="planBadge" class="badge">🎁 24h Free Trial</span>
+</header>
+
+<!-- VIBRANT LANDING & LOGIN SCREEN -->
+<div id="authScreen" class="container">
+  <div class="hero">
+    <span class="hero-tag">⚡ 1-on-1 Personal Doubt Mentorship</span>
+    <h1>Never Stay Stuck on a Tough Concept Again.</h1>
+    <p>Ask doubts via Chat, Voice Note, or Live Video—get crystal-clear explanations within 1 hour. Start with a <strong>1-Day Free Trial</strong>, then just <strong>₹100 for 15 days</strong>.</p>
+  </div>
+
+  <div class="quote-card">
+    <div class="quote-text" id="dailyQuoteText">"Success is the sum of small efforts, repeated day in and day out."</div>
+    <div class="quote-author" id="dailyQuoteAuthor">— Robert Collier • Your Daily Study Spark</div>
+  </div>
+
+  <div class="feature-grid">
+    <div class="feat-item">💬 <strong>Chat & Voice Doubts</strong><span>Ask in Hindi or English anytime</span></div>
+    <div class="feat-item">📹 <strong>1-Hr Live Video Slot</strong><span>Face-to-face clarity inside app</span></div>
+    <div class="feat-item">📖 <strong>Daily Concept Drop</strong><span>Bite-sized exam-ready notes</span></div>
+    <div class="feat-item">🔒 <strong>100% Privacy Safe</strong><span>No phone number required</span></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0; color:#1e1b4b;">Enter Your Study Desk 🚀</h3>
+    <p style="font-size:12px; color:#64748b; margin-top:-4px;">Create a new account or enter your existing Name & PIN:</p>
+    <input type="text" id="loginName" placeholder="Your Full Name (e.g., Aarav Sharma)" />
+    <select id="loginClass">
+      <option value="Class 6">Class 6 (Science, Maths, English)</option>
+      <option value="Class 7">Class 7 (Science, Maths, English)</option>
+      <option value="Class 8">Class 8 (Science, Maths, English)</option>
+      <option value="Class 9">Class 9 (Science, Maths, English)</option>
+      <option value="Class 10" selected>Class 10 (Science, Maths, English)</option>
+      <option value="Class 11">Class 11 (Physics, Chem, Bio, Maths, Eng)</option>
+      <option value="Class 12">Class 12 (Physics, Chem, Bio, Maths, Eng)</option>
+    </select>
+    <input type="password" id="loginPin" maxlength="4" placeholder="Create or Enter 4-Digit Secret PIN (e.g., 2580)" />
+    <button class="btn" onclick="handleLogin()">Unlock My Free Trial Now →</button>
+  </div>
+</div>
+
+<!-- MAIN 5-SCREEN APP -->
+<div id="mainApp" class="container hidden">
+
+  <!-- TAB 1: STUDY DOUBT ROOM -->
+  <div id="tab-study">
+    <div class="slot-banner">
+      <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.6px; opacity:0.9;">📅 Today's 1-Hour Live Video Slot</div>
+      <div style="font-size:17px; font-weight:800; margin:4px 0;" id="liveSlotDisplay">7:00 PM – 8:00 PM</div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn sm" style="background:white; color:#1e1b4b;" onclick="toggleVideoRoom('student')">📹 Join Live Video Call</button>
+        <button class="btn sm" style="background:rgba(255,255,255,0.2);" onclick="toggleTopicBox()">💡 Request Topic</button>
+      </div>
+      <div id="studentVideoContainer" class="hidden">
+        <iframe id="studentVideoFrame" class="video-frame" allow="camera; microphone; fullscreen; display-capture"></iframe>
+        <button class="btn sm red" style="margin-top:6px;" onclick="toggleVideoRoom('student')">End Video Call</button>
+      </div>
+
