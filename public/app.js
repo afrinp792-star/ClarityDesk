@@ -1,22 +1,64 @@
-import { initializeApp } from "https://gstatic.com";
-import { getFirestore, doc, setDoc, getDoc, addDoc, updateDoc, collection, query, orderBy, onSnapshot } from "https://gstatic.com";
+const PROJECT_ID = "claritydesk-a8d03";
+const API_KEY = "AIzaSyD2UdhPi9rvBAnTY1ndAnUTdC2oqUJi7o";
+const FS_URL = ["https://", "https://googleapis.com", PROJECT_ID, "/databases/(default)/documents"].join("");
 
-const firebaseConfig = {
-  apiKey: "AIzaSyD2UdhPi9rvBAnTY1ndAnUTdC2oqUJi7o",
-  authDomain: "https://firebaseapp.com",
-  projectId: "claritydesk-a8d03",
-  storageBucket: "claritydesk-a8d03.firebasestorage.app",
-  messagingSenderId: "855604132399",
-  appId: "1:855604132399:web:7c9d7350561baeccb464da"
-};
-
-const db = getFirestore(initializeApp(firebaseConfig));
 let me = null, sub = "Physics", opStudentId = null;
 let cfg = { mentorName: "ClarityDesk Mentor", liveSlot: "7:00 PM – 8:00 PM", price: 100, days: 15, email: "", opPin: "1234" };
 
-onSnapshot(doc(db, "settings", "global"), (s) => {
-  if (s.exists()) {
-    cfg = { ...cfg, ...s.data() };
+// Helper: Convert plain JS object to Firestore REST format & back
+function toFS(obj) {
+  const fields = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (typeof v === "number") fields[k] = { integerValue: Math.floor(v) };
+    else fields[k] = { stringValue: String(v || "") };
+  }
+  return { fields };
+}
+
+function fromFS(doc) {
+  if (!doc || !doc.fields) return null;
+  const out = {};
+  for (const [k, val] of Object.entries(doc.fields)) {
+    if ("integerValue" in val) out[k] = Number(val.integerValue);
+    else if ("stringValue" in val) out[k] = val.stringValue;
+  }
+  return out;
+}
+
+async function fsGet(path) {
+  const r = await fetch(`${FS_URL}/${path}?key=${API_KEY}`);
+  if (!r.ok) return null;
+  return fromFS(await r.json());
+}
+
+async function fsSet(path, data) {
+  await fetch(`${FS_URL}/${path}?key=${API_KEY}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toFS(data))
+  });
+}
+
+async function fsAdd(colPath, data) {
+  await fetch(`${FS_URL}/${colPath}?key=${API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(toFS(data))
+  });
+}
+
+async function fsList(colPath) {
+  const r = await fetch(`${FS_URL}/${colPath}?key=${API_KEY}&pageSize=100`);
+  if (!r.ok) return [];
+  const json = await r.json();
+  return (json.documents || []).map(fromFS).filter(Boolean);
+}
+
+// Load Global Settings
+async function loadSettings() {
+  const s = await fsGet("settings/global");
+  if (s) {
+    cfg = { ...cfg, ...s };
     document.getElementById("liveSlotDisplay").textContent = cfg.liveSlot;
     document.getElementById("displayPrice").textContent = "₹" + cfg.price;
     document.getElementById("displayDays").textContent = cfg.days;
@@ -28,34 +70,40 @@ onSnapshot(doc(db, "settings", "global"), (s) => {
     document.getElementById("setEmail").value = cfg.email;
     document.getElementById("setOpPin").value = cfg.opPin;
   }
-});
+}
+loadSettings();
 
+// Login / Create Account
 document.getElementById("loginBtn").onclick = async () => {
   const btn = document.getElementById("loginBtn");
   try {
     const name = document.getElementById("loginName").value.trim();
     const sClass = document.getElementById("loginClass").value;
     const pin = document.getElementById("loginPin").value.trim();
-    if (!name || pin.length < 4) return alert("Enter your Name and a 4-digit PIN.");
+    if (!name || pin.length < 4) return alert("Please enter your Name and a 4-digit PIN.");
+
     btn.textContent = "⏳ Opening Study Desk...";
+    btn.disabled = true;
+
     const uid = name.toLowerCase().replace(/[^a-z0-9]/g, "") + "_" + pin;
-    const ref = doc(db, "students", uid);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      me = { id: uid, name, sClass, trialStart: Date.now(), paidUntil: 0, pendingUtr: "", requestedTopic: "" };
-      await setDoc(ref, me);
-    } else me = snap.data();
+    let user = await fsGet("students/" + uid);
+    if (!user) {
+      user = { id: uid, name, sClass, trialStart: Date.now(), paidUntil: 0, pendingUtr: "", requestedTopic: "" };
+      await fsSet("students/" + uid, user);
+    }
+    me = user;
 
     document.getElementById("authScreen").classList.add("hidden");
     document.getElementById("mainApp").classList.remove("hidden");
     document.getElementById("bottomNav").classList.remove("hidden");
     document.getElementById("studentLabel").textContent = me.name + " (" + me.sClass + ")";
-    onSnapshot(ref, (d) => { if (d.exists()) { me = d.data(); refreshBadge(); } });
-    listenChat(uid);
-    listenSupport(uid);
+    refreshBadge();
+    refreshChats();
+    setInterval(refreshChats, 5000);
   } catch (e) {
     alert("Error: " + e.message);
     btn.textContent = "Unlock My Free Trial Now →";
+    btn.disabled = false;
   }
 };
 
@@ -64,6 +112,7 @@ function hasAccess() {
 }
 
 function refreshBadge() {
+  if (!me) return;
   const b = document.getElementById("planBadge");
   if (me.paidUntil > Date.now()) {
     b.textContent = "⭐ " + Math.ceil((me.paidUntil - Date.now()) / 86400000) + "d left";
@@ -75,12 +124,14 @@ function refreshBadge() {
   }
 }
 
+// Navigation & Subject Pills
 document.querySelectorAll("#bottomNav button").forEach((btn) => {
   btn.onclick = () => {
     ["study", "concepts", "pass", "support", "operator"].forEach(x => document.getElementById("tab-" + x).classList.add("hidden"));
     document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
     document.querySelectorAll("#bottomNav button").forEach(x => x.classList.remove("active"));
     btn.classList.add("active");
+    if (btn.dataset.tab === "concepts") loadConcepts();
   };
 });
 
@@ -96,7 +147,8 @@ document.getElementById("btnTopToggle").onclick = () => document.getElementById(
 document.getElementById("btnTopSend").onclick = async () => {
   const topic = document.getElementById("reqTopicInput").value.trim();
   if (!topic) return;
-  await updateDoc(doc(db, "students", me.id), { requestedTopic: topic });
+  me.requestedTopic = topic;
+  await fsSet("students/" + me.id, me);
   document.getElementById("reqTopicInput").value = "";
   document.getElementById("topicBox").classList.add("hidden");
   alert("✅ Topic request sent!");
@@ -108,7 +160,7 @@ function toggleVid(role) {
   const box = document.getElementById(role === "student" ? "studentVidBox" : "opVidBox");
   const fr = document.getElementById(role === "student" ? "studentVidFrame" : "opVidFrame");
   if (box.classList.contains("hidden")) {
-    fr.src = "https://jit.si" + id;
+    fr.src = ["https://", "meet.jit.si/ClarityDesk-", id].join("");
     box.classList.remove("hidden");
   } else {
     fr.src = "";
@@ -124,27 +176,32 @@ async function sendMsg(type, audio = "") {
   if (!hasAccess()) return alert("Trial ended! Activate your pass.");
   const text = document.getElementById("doubtInput").value.trim();
   if (type === "text" && !text) return;
-  await addDoc(collection(db, "students", me.id, "messages"), { sender: "student", subject: sub, type, text: type === "text" ? text : "🎤 Audio", audio, createdAt: Date.now() });
+  await fsAdd("students/" + me.id + "/messages", { sender: "student", subject: sub, type, text: type === "text" ? text : "🎤 Audio", audio, createdAt: Date.now() });
   document.getElementById("doubtInput").value = "";
+  refreshChats();
 }
 document.getElementById("btnSendText").onclick = () => sendMsg("text");
 
-function renderMsgList(box, docs) {
+function renderMsgList(box, items) {
+  items.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   box.replaceChildren();
-  docs.forEach(d => {
-    const m = d.data();
+  if (!items.length) {
+    const p = document.createElement("p");
+    p.style.fontSize = "12px"; p.style.color = "#64748b"; p.style.textAlign = "center";
+    p.textContent = "No messages yet.";
+    box.appendChild(p);
+    return;
+  }
+  items.forEach(m => {
     const div = document.createElement("div");
     div.className = "msg " + m.sender;
     const tag = document.createElement("div");
-    tag.style.fontSize = "11px";
-    tag.style.fontWeight = "700";
+    tag.style.fontSize = "11px"; tag.style.fontWeight = "700";
     tag.textContent = "[" + (m.subject || "") + "]";
     div.appendChild(tag);
-    if (m.type === "audio") {
+    if (m.type === "audio" && m.audio) {
       const au = document.createElement("audio");
-      au.controls = true;
-      au.src = m.audio;
-      au.style.maxWidth = "100%";
+      au.controls = true; au.src = m.audio; au.style.maxWidth = "100%";
       div.appendChild(au);
     } else {
       const txt = document.createElement("div");
@@ -156,10 +213,14 @@ function renderMsgList(box, docs) {
   box.scrollTop = box.scrollHeight;
 }
 
-function listenChat(uid) {
-  onSnapshot(query(collection(db, "students", uid, "messages"), orderBy("createdAt", "asc")), (snap) => {
-    renderMsgList(document.getElementById("studyChatBox"), snap.docs);
-  });
+async function refreshChats() {
+  if (!me) return;
+  const freshMe = await fsGet("students/" + me.id);
+  if (freshMe) { me = freshMe; refreshBadge(); }
+  const msgs = await fsList("students/" + me.id + "/messages");
+  renderMsgList(document.getElementById("studyChatBox"), msgs);
+  const sups = await fsList("students/" + me.id + "/support");
+  renderMsgList(document.getElementById("supportChatBox"), sups);
 }
 
 function setupMic(btnId, cb) {
@@ -187,47 +248,5 @@ setupMic("opMicBtn", (a) => sendOpReply("audio", a));
 document.getElementById("btnSendSup").onclick = async () => {
   const text = document.getElementById("supportInput").value.trim();
   if (!text) return;
-  await addDoc(collection(db, "students", me.id, "support"), { sender: "student", text, createdAt: Date.now() });
-  document.getElementById("supportInput").value = "";
-};
-
-function listenSupport(uid) {
-  onSnapshot(query(collection(db, "students", uid, "support"), orderBy("createdAt", "asc")), (snap) => {
-    renderMsgList(document.getElementById("supportChatBox"), snap.docs);
-  });
-}
-
-document.getElementById("btnSendUtr").onclick = async () => {
-  const utr = document.getElementById("utrField").value.trim();
-  if (utr.length < 6) return alert("Enter valid Reference ID.");
-  await updateDoc(doc(db, "students", me.id), { pendingUtr: utr });
-  document.getElementById("payMsg").textContent = "✅ Sent! Mentor will activate shortly.";
-};
-
-onSnapshot(query(collection(db, "concepts"), orderBy("createdAt", "desc")), (snap) => {
-  const feed = document.getElementById("conceptFeed");
-  feed.replaceChildren();
-  snap.docs.forEach(d => {
-    const c = d.data();
-    const card = document.createElement("div");
-    card.className = "card";
-    const pill = document.createElement("span");
-    pill.className = "pill active";
-    pill.textContent = c.subject;
-    const h = document.createElement("h4");
-    h.style.margin = "8px 0 4px";
-    h.textContent = c.title;
-    const p = document.createElement("p");
-    p.style.fontSize = "14px";
-    p.style.whiteSpace = "pre-line";
-    p.textContent = c.body;
-    card.append(pill, h, p);
-    feed.appendChild(card);
-  });
-});
-
-document.getElementById("btnUnlockOp").onclick = () => {
-  if (document.getElementById("opPassInput").value === cfg.opPin) {
-    document.getElementById("opLockBox").classList.add("hidden");
-    document.getElementById("opDashboard").classList.remove("hidden");
+  await fsAdd("students/" + me.id + "/support", { sender: "student", subject: "Help", type: "text", text, createdAt: Date.now() });
 
